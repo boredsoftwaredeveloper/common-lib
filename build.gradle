@@ -3,9 +3,24 @@ plugins {
     id 'io.spring.dependency-management' version '1.1.7'
     id 'jacoco'
     id 'maven-publish'
+    id 'pl.allegro.tech.build.axion-release' version '1.21.5'
 }
 
-// group + version come from gradle.properties (0.0.1-SNAPSHOT by default)
+// group comes from gradle.properties; the version is derived from git tags by axion-release:
+//   on a tagged commit       -> that tag, e.g. 0.0.4
+//   any other commit/branch  -> next patch + -SNAPSHOT, e.g. 0.0.5-SNAPSHOT (also for local publishToMavenLocal)
+scmVersion {
+    tag {
+        prefix.set('common-lib-v')
+        versionSeparator.set('')
+    }
+    versionIncrementer 'incrementPatch'
+    versionCreator 'simple'
+    checks {
+        aheadOfRemote.set(false)
+    }
+}
+version = scmVersion.version
 description = 'Shared library — common utilities, exceptions, security, and constants'
 
 java {

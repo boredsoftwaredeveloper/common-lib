@@ -1,23 +1,33 @@
-# Auto-release common-lib on every push to master.
+# Releases common-lib automatically on every push to master.
 #
-# Reads the current version= from gradle.properties, strips -SNAPSHOT, bumps patch
-# (or honors a manual workflow_dispatch override), then builds, publishes to GitHub
-# Packages, commits the bumped version back with [skip ci], tags common-lib-vX.Y.Z,
-# and creates a GitHub Release.
+# The version comes from git tags (axion-release, tag prefix "common-lib-v"):
+#   * `./gradlew release` tags the current commit with the next version (patch bump by default)
+#   * the build is then re-run, so the published artifact carries that tag's version
+#   * nothing is committed back to master
+# Branch and local builds are <next>-SNAPSHOT (e.g. 0.0.5-SNAPSHOT) and are never published from here.
 #
-# Replaces the simpler publish.yml that just published whatever was in gradle.properties.
+# After a release, "Update consumers" opens a version-bump PR in every consuming service.
 
 name: Release common-lib
 
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '**/*.md'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Override version (leave blank to auto-bump patch)'
+      bump:
+        description: 'Version bump'
         required: false
-        type: string
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: 'Only print the version that would be released'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,16 +39,16 @@ concurrency:
 
 jobs:
   release:
-    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      released: ${{ steps.tag.outputs.released }}
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          # PAT (not GITHUB_TOKEN) so the push-back step runs as the user, who is
-          # in the master branch's allowed-pushers list and bypasses protection rules.
-          token: ${{ secrets.CROSS_REPO_TOKEN }}
+          fetch-tags: true
 
       - uses: actions/setup-java@v4
         with:
@@ -46,52 +56,58 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Determine next version
-        id: ver
+      - name: Tag the next version
+        id: tag
         run: |
-          current=$(grep '^version=' gradle.properties | cut -d= -f2 | tr -d ' \r\n')
-          stripped=${current%-SNAPSHOT}
-          if [ -n "${{ inputs.version }}" ]; then
-            next="${{ inputs.version }}"
-          else
-            IFS='.' read -r major minor patch <<< "$stripped"
-            next="${major}.${minor}.$((patch + 1))"
+          case "${{ inputs.bump }}" in
+            minor) incrementer=incrementMinor ;;
+            major) incrementer=incrementMajor ;;
+            *)     incrementer=incrementPatch ;;
+          esac
+
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ./gradlew release -Prelease.dryRun -Prelease.versionIncrementer="$incrementer" --no-daemon
+            echo "released=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "next=$next"       >> "$GITHUB_OUTPUT"
-          echo "::notice::common-lib $current → $next"
 
-      - name: Pin version in gradle.properties
-        run: |
-          sed -i "s/^version=.*/version=${{ steps.ver.outputs.next }}/" gradle.properties
-          cat gradle.properties
+          ./gradlew release -Prelease.versionIncrementer="$incrementer" --no-daemon
+          version=$(./gradlew currentVersion -q -Prelease.quiet --no-daemon | tail -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "released=true"    >> "$GITHUB_OUTPUT"
+          echo "::notice::common-lib $version"
 
-      - name: Build & test
-        run: ./gradlew clean check --no-daemon
+      - name: Verify the tag reached GitHub
+        if: steps.tag.outputs.released == 'true'
+        run: git ls-remote --exit-code --tags origin "refs/tags/common-lib-v${{ steps.tag.outputs.version }}"
 
-      - name: Publish to GitHub Packages
+      - name: Build, test and publish
+        if: steps.tag.outputs.released == 'true'
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew publish --no-daemon
+        run: ./gradlew clean check publish --no-daemon
 
-      - name: Commit version bump & tag
-        run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradle.properties
-          git commit -m "chore: release v${{ steps.ver.outputs.next }} [skip ci]"
-          git tag "common-lib-v${{ steps.ver.outputs.next }}"
-          git push origin HEAD:master --follow-tags
-
-      - name: Create GitHub Release
+      - name: Create GitHub release
+        if: steps.tag.outputs.released == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "common-lib-v${{ steps.ver.outputs.next }}" \
-            --title "common-lib v${{ steps.ver.outputs.next }}" \
-            --notes "Auto-released by CI. Use the *Update consumers* workflow to roll this out to api-gateway / profile-service / stream-service."
+          gh release create "common-lib-v${{ steps.tag.outputs.version }}" \
+            --verify-tag \
+            --title "common-lib v${{ steps.tag.outputs.version }}" \
+            --generate-notes
+
+  notify-consumers:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    uses: ./.github/workflows/update-consumers.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+    secrets: inherit
