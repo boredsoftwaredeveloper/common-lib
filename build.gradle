@@ -70,6 +70,9 @@ dependencies {
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'org.springframework:spring-webflux'
 
+    // Logback is provided by each service's logging starter; the Cloud Logging formatter only needs the types.
+    compileOnly 'ch.qos.logback:logback-classic'
+
     // Lombok (compile-time only — each service needs its own)
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'

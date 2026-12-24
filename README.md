@@ -40,6 +40,23 @@ Tick `dry_run` to see the version that would be released without tagging anythin
 Services list `mavenLocal()` first, so the local snapshot wins. The pinned `commonLibVersion` in the service's
 `gradle.properties` is unchanged.
 
+## Cloud Logging format
+
+`dev.bored.common.logging.CloudLoggingStructuredLogFormatter` writes one JSON line per event with the fields Cloud
+Logging reads natively: `severity`, `message` (with the stack trace appended, which Error Reporting groups on), `time`,
+`logger` and `thread`, plus `logging.googleapis.com/trace` and `/spanId` when the MDC has a `traceId` and
+`GOOGLE_CLOUD_PROJECT` is set. Enable it per service with a class name, no other code:
+
+```yaml
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:}      # LOG_FORMAT=dev.bored.common.logging.CloudLoggingStructuredLogFormatter on Cloud Run
+```
+
+Roll the service onto a common-lib version that contains the class **before** setting `LOG_FORMAT` to it; an unknown
+class makes the service fail to start.
+
 ## Build
 
 ```bash
