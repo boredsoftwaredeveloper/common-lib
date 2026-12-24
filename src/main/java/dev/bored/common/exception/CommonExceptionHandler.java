@@ -1,7 +1,10 @@
 package dev.bored.common.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -31,6 +34,25 @@ public class CommonExceptionHandler {
         log.warn("Error [{}]: {}", ex.getStatus().value(), ex.getMessage());
         return ResponseEntity.status(ex.getStatus())
                 .body(ErrorResponse.of(ex, null));
+    }
+
+    /**
+     * Method security ({@code @PreAuthorize}) throws inside the controller, so without this the catch-all below would
+     * answer 500. Who may do what is Spring Security's call: report it as the 403 it is.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
+        log.warn("Access denied");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of(403, "Forbidden", "Access denied", null));
+    }
+
+    /** Same reason: a missing or failed authentication raised by method security is a 401, not a 500. */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Map<String, Object>> handleAuthentication(AuthenticationException ex) {
+        log.warn("Authentication required");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.of(401, "Unauthorized", "Authentication required", null));
     }
 
     /** Fallback handler for unexpected runtime errors. */
