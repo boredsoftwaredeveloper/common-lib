@@ -24,4 +24,19 @@ public final class JwtConstants {
 
     /** JWT claim key for name. */
     public static final String CLAIM_NAME = "name";
+
+    /** JWT claim key for the session id the auth service puts in every access token. */
+    public static final String CLAIM_SID = "sid";
+
+    /** JWT claim key telling whether the account's email address has been verified. */
+    public static final String CLAIM_EMAIL_VERIFIED = "email_verified";
+
+    /** Role of the site owner (the only one allowed to change portfolio content). */
+    public static final String ROLE_OWNER = "OWNER";
+
+    /** Role of every registered account. */
+    public static final String ROLE_USER = "USER";
+
+    /** Prefix Spring Security expects on authorities that are used as roles ({@code hasRole('OWNER')}). */
+    public static final String AUTHORITY_PREFIX = "ROLE_";
 }
