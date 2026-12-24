@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api-gateway, profile-service, stream-service]
+        service: [api-gateway, profile-service, stream-service, auth-service]
 
     steps:
       - name: Checkout ${{ matrix.service }}
