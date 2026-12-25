@@ -1,4 +1,5 @@
-# Releases common-lib automatically on every push to master.
+# Releases common-lib automatically on every push to master, except pushes that only touch documentation or
+# workflows (a workflow-only change would otherwise publish an identical version and open a bump PR in every service).
 #
 # The version comes from git tags (axion-release, tag prefix "common-lib-v"):
 #   * `./gradlew release` tags the current commit with the next version (patch bump by default)
@@ -15,6 +16,7 @@ on:
     branches: [master]
     paths-ignore:
       - '**/*.md'
+      - '.github/**'
   workflow_dispatch:
     inputs:
       bump:
