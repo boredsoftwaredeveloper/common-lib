@@ -69,6 +69,8 @@ dependencies {
     // we only need the types for conditional wiring.
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'org.springframework:spring-webflux'
+    // DataConflictExceptionHandler (409); wired only when the service has spring-tx (any JPA service does).
+    compileOnly 'org.springframework:spring-tx'
     // Services validating tokens bring spring-boot-starter-oauth2-resource-server; only the types are needed here.
     compileOnly 'org.springframework.security:spring-security-oauth2-resource-server'
 
@@ -85,6 +87,7 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-oauth2-resource-server'
     testImplementation 'org.springframework:spring-webmvc'
     testImplementation 'org.springframework:spring-webflux'
+    testImplementation 'org.springframework:spring-tx'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
