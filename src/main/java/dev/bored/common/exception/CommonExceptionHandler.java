@@ -2,13 +2,16 @@ package dev.bored.common.exception;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Shared global exception handler for servlet-based services.
@@ -34,6 +37,26 @@ public class CommonExceptionHandler {
         log.warn("Error [{}]: {}", ex.getStatus().value(), ex.getMessage());
         return ResponseEntity.status(ex.getStatus())
                 .body(ErrorResponse.of(ex, null));
+    }
+
+    /** Bean validation failed on a {@code @Valid} request body: a 400 that names the fields, not a 500. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidBody(MethodArgumentNotValidException ex) {
+        String details = ex.getBindingResult().getFieldErrors().stream()
+                .map(f -> f.getField() + " " + f.getDefaultMessage())
+                .collect(Collectors.joining("; "));
+        log.warn("Invalid request body: {}", details);
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(400, "Bad Request", "Check the details you entered: " + details + ".", null));
+    }
+
+    /** The body was not readable JSON, or a value (date, number, enum) had the wrong form: a 400, not a 500. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnreadableBody(HttpMessageNotReadableException ex) {
+        log.warn("Unreadable request body: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(400, "Bad Request",
+                        "The request couldn\u2019t be read. Check dates (yyyy-mm-dd) and amounts.", null));
     }
 
     /**
