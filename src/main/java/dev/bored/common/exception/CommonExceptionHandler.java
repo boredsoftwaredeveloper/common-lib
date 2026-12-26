@@ -6,10 +6,12 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -31,6 +33,9 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class CommonExceptionHandler {
 
+    /** A body full of bad entries must not make a huge answer or log line, so only this many are named. */
+    private static final int MAX_PROBLEMS_SHOWN = 5;
+
     /** Handles structured application exceptions. */
     @ExceptionHandler(GenericException.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(GenericException ex) {
@@ -42,9 +47,14 @@ public class CommonExceptionHandler {
     /** Bean validation failed on a {@code @Valid} request body: a 400 that names the fields, not a 500. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleInvalidBody(MethodArgumentNotValidException ex) {
-        String details = ex.getBindingResult().getFieldErrors().stream()
+        List<FieldError> problems = ex.getBindingResult().getFieldErrors();
+        String details = problems.stream()
+                .limit(MAX_PROBLEMS_SHOWN)
                 .map(f -> f.getField() + " " + f.getDefaultMessage())
                 .collect(Collectors.joining("; "));
+        if (problems.size() > MAX_PROBLEMS_SHOWN) {
+            details += "; and " + (problems.size() - MAX_PROBLEMS_SHOWN) + " more";
+        }
         log.warn("Invalid request body: {}", details);
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of(400, "Bad Request", "Check the details you entered: " + details + ".", null));
